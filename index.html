@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>Üçlü Perde • Film Çarkı</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f4f1fa;--card:#fff;--tx:#241b3a;--mu:#6e6488;--ac:#12a98a;--ac2:#6b3fd4;--bd:#ddd5ee;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171128;--card:#241a3d;--tx:#efeaff;--mu:#a99cc8;--ac:#3fd6b4;--ac2:#9d7bff;--bd:#3a2d5c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d0a18;--card:#1b1330;--tx:#efeaff;--mu:#a99cc8;--ac:#3fd6b4;--ac2:#9d7bff;--bd:#3a2d5c;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:16px}h1{font-size:22px;margin:4px 0}h2{font-size:16px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+button,select,input{font:inherit;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:7px 11px}
+button{cursor:pointer}button:disabled{opacity:.45}button.p{background:var(--ac2);color:#fff;border-color:var(--ac2)}button.g{background:var(--ac);color:#04251d;border-color:var(--ac)}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:8px 0;align-items:center}
+.wheelbox{position:relative;width:min(340px,100%);margin:10px auto}canvas{width:100%;display:block}
+.pin{position:absolute;top:-6px;left:50%;transform:translateX(-50%);border:11px solid transparent;border-top:20px solid var(--ac2)}
+#res{text-align:center;font-size:20px;font-weight:700;min-height:30px}#pos{display:block;margin:8px auto;max-height:240px;border-radius:10px}
+progress{width:100%;accent-color:var(--ac2)}.mu{color:var(--mu);font-size:13px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.col{border:1px solid var(--bd);border-radius:12px;padding:10px}
+.f{display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--bd);font-size:14px}
+.f img,.w img{width:34px;height:50px;object-fit:cover;border-radius:5px;flex:none}.f span{flex:1}.f button{border:0;background:none;color:var(--mu);padding:0 6px}
+.w{display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed var(--bd);font-size:14px}.w img{width:48px;height:70px}
+.add{display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:6px}@media(max-width:600px){.add{grid-template-columns:1fr}}
+#auth{max-width:340px;margin:40px auto}#auth input{width:100%;margin:5px 0}#err{color:#d44;font-size:13px;min-height:18px}
+.cin .hc{display:none}
+</style></head><body><main>
+<div id="auth" class="card" hidden>
+ <h1>🎬 Üçlü Perde</h1><div class="mu">Hesap oluştur veya giriş yap.</div>
+ <input id="nm" placeholder="Adın (kayıt için)" maxlength="30"><input id="em" type="email" placeholder="E-posta" autocomplete="email"><input id="pw" type="password" placeholder="Şifre (en az 6 karakter)" autocomplete="current-password">
+ <div id="err"></div><div class="row"><button class="p" id="in">Giriş yap</button><button id="up">Hesap oluştur</button></div>
+</div>
+<div id="app" hidden>
+<div class="top"><h1>🎬 Üçlü Perde</h1><div class="row" style="margin:0"><span class="mu" id="who"></span><button id="cin">🌙 Sinema modu</button><button id="out">Çıkış</button></div></div>
+<div class="card"><div class="mu" id="cnt"></div><progress id="pr" value="0" max="1"></progress>
+ <div class="row"><select id="gf"></select><label class="mu"><input type="checkbox" id="mys"> Gizemli film</label></div>
+ <div class="wheelbox"><div class="pin"></div><canvas id="cv" width="680" height="680"></canvas></div>
+ <div id="res"></div><img id="pos" alt="" hidden>
+ <div class="row"><button class="p" id="spin">↻ Çarkı çevir</button><button id="rev" hidden>Filmi göster</button><button class="g" id="done" disabled>✓ İzledik</button><button id="veto" disabled>Veto</button></div></div>
+<div class="card hc"><h2>Film ekle</h2><div class="add"><input id="nt" placeholder="Film adı" maxlength="80"><input id="ng" list="gl" placeholder="Tür"><input id="np" placeholder="Afiş bağlantısı (https://…)"><button class="p" id="na">＋ Ekle</button></div><datalist id="gl"></datalist><div class="mu" id="fb"></div></div>
+<div class="card hc"><h2>Film listeleri</h2><div class="cols" id="cols"></div></div>
+<div class="card hc"><h2>İzlenenler</h2><div id="wl"></div><div class="mu" id="avg"></div></div>
+</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,onSnapshot,addDoc,updateDoc,deleteDoc,doc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+// 1) Firebase konsolundan aldığın yapılandırmayı buraya yapıştır:
+const firebaseConfig={apiKey:"BURAYA",authDomain:"BURAYA",projectId:"BURAYA",appId:"BURAYA"};
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),FC=collection(db,"films");
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const PAL=["#6b3fd4","#12a98a","#e0813a","#d44f8a","#3f8ad4","#9ab52f"];
+const hue=u=>{let h=0;for(const c of u)h=(h*31+c.charCodeAt(0))>>>0;return PAL[h%PAL.length]};
+const safeUrl=u=>/^https:\/\//i.test(u||"")?u:"";
+let me=null,F=[],G="",cur=null,busy=false,rot=0,vt=new Set(),unsub=null;
+const fail=e=>{$("err").textContent=({"auth/invalid-credential":"E-posta veya şifre hatalı.","auth/email-already-in-use":"Bu e-posta zaten kayıtlı.","auth/weak-password":"Şifre en az 6 karakter olmalı.","auth/invalid-email":"Geçersiz e-posta."})[e.code]||"İşlem başarısız. Tekrar dene."};
+$("in").onclick=()=>signInWithEmailAndPassword(auth,$("em").value,$("pw").value).catch(fail);
+$("up").onclick=async()=>{const n=$("nm").value.trim();if(!n){$("err").textContent="Adını yaz.";return}
+ try{const c=await createUserWithEmailAndPassword(auth,$("em").value,$("pw").value);await updateProfile(c.user,{displayName:n});me={uid:c.user.uid,name:n};$("who").textContent=n}catch(e){fail(e)}};
+$("out").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{unsub&&unsub();unsub=null;me=u?{uid:u.uid,name:u.displayName||u.email}:null;
+ $("auth").hidden=!!u;$("app").hidden=!u;if(u){$("who").textContent=me.name;unsub=onSnapshot(FC,s=>{F=s.docs.map(d=>({id:d.id,...d.data()}));render()})}});
+const pool=()=>F.filter(f=>!f.seen&&(!G||f.g===G));
+function draw(){const x=$("cv").getContext("2d"),L=pool(),n=L.length,R=340;x.clearRect(0,0,680,680);
+ if(!n){x.fillStyle=getComputedStyle(document.body).color;x.font="26px system-ui";x.textAlign="center";x.fillText("Çarkta film yok",R,R);return}
+ const a=2*Math.PI/n;L.forEach((f,k)=>{x.beginPath();x.moveTo(R,R);x.arc(R,R,R-4,rot+k*a,rot+(k+1)*a);x.fillStyle=hue(f.uid);x.fill();
+  x.save();x.translate(R,R);x.rotate(rot+(k+.5)*a);x.fillStyle="#fff";x.font="bold "+Math.max(13,Math.min(24,420/n+8))+"px system-ui";x.textAlign="right";
+  x.fillText($("mys").checked?"?":f.t.length>20?f.t.slice(0,19)+"…":f.t,R-24,7);x.restore()})}
+function show(){const f=F.find(x=>x.id===cur);if(!f)return;$("res").textContent=`${f.t} · ${f.owner}`;$("rev").hidden=true;const p=safeUrl(f.poster);$("pos").hidden=!p;if(p)$("pos").src=p}
+function spin(){if(busy)return;const L=pool().filter(f=>!vt.has(f.id));if(!L.length){$("res").textContent="Çevrilecek film kalmadı";return}
+ const all=pool(),pk=L[Math.floor(Math.random()*L.length)],k=all.findIndex(f=>f.id===pk.id),a=2*Math.PI/all.length;
+ const d=((-Math.PI/2-(k+.5)*a-rot%(2*Math.PI))%(2*Math.PI)+2*Math.PI)%(2*Math.PI)+12*Math.PI,s=rot,t0=performance.now(),m=$("mys").checked;
+ busy=true;cur=null;$("pos").hidden=true;$("res").textContent="…";$("rev").hidden=true;$("done").disabled=$("veto").disabled=true;
+ (function f(t){const q=Math.min(1,(t-t0)/4200);rot=s+d*(1-Math.pow(1-q,4));draw();if(q<1)requestAnimationFrame(f);else{busy=false;cur=pk.id;
+  if(m){$("res").textContent="🎭 Gizemli film · "+pk.owner;$("rev").hidden=false}else show();$("done").disabled=$("veto").disabled=false}})(t0)}
+$("spin").onclick=spin;$("rev").onclick=show;$("mys").onchange=draw;
+$("gf").onchange=()=>{G=$("gf").value;cur=null;vt.clear();$("res").textContent="";$("pos").hidden=true;draw()};
+$("veto").onclick=()=>{if(cur){vt.add(cur);cur=null;$("res").textContent="Veto! Yeniden çevir.";$("pos").hidden=true;$("rev").hidden=true;$("done").disabled=$("veto").disabled=true}};
+$("done").onclick=()=>{if(cur){updateDoc(doc(db,"films",cur),{seen:true,seenAt:Date.now()});cur=null;vt.clear();$("res").textContent="Keyifli seyirler!";$("pos").hidden=true;$("done").disabled=$("veto").disabled=true}};
+$("cin").onclick=()=>{const c=document.body.classList.toggle("cin"),r=document.documentElement;c?r.dataset.theme="dark":r.removeAttribute("data-theme");$("cin").textContent=c?"☀ Normal mod":"🌙 Sinema modu"};
+$("na").onclick=async()=>{const t=$("nt").value.trim(),p=$("np").value.trim();if(!t){$("fb").textContent="Film adını yaz.";return}
+ if(p&&!safeUrl(p)){$("fb").textContent="Afiş bağlantısı https:// ile başlamalı.";return}
+ if(F.some(f=>f.t.toLowerCase()===t.toLowerCase())){$("fb").textContent="Bu film zaten var.";return}
+ try{await addDoc(FC,{t,g:$("ng").value.trim(),poster:p,uid:me.uid,owner:me.name,seen:false,ratings:{},created:Date.now()});$("nt").value=$("np").value="";$("fb").textContent=t+" eklendi."}catch{$("fb").textContent="Eklenemedi."}};
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.d&&confirm("Bu film silinsin mi?"))deleteDoc(doc(db,"films",d.d));if(d.u)updateDoc(doc(db,"films",d.u),{seen:false,seenAt:null})});
+document.addEventListener("change",e=>{const r=e.target.dataset.r;if(r)updateDoc(doc(db,"films",r),{["ratings."+me.uid]:+e.target.value})});
+function render(){if(!me)return;const gs=[...new Set(F.map(f=>f.g).filter(Boolean))].sort();if(G&&!gs.includes(G))G="";
+ $("gf").innerHTML='<option value="">Tüm türler</option>'+gs.map(g=>`<option ${g===G?"selected":""}>${esc(g)}</option>`).join("");$("gl").innerHTML=gs.map(g=>`<option value="${esc(g)}">`).join("");
+ const sn=F.filter(f=>f.seen).length;$("cnt").textContent=`${sn} / ${F.length} izlendi`;$("pr").max=F.length||1;$("pr").value=sn;
+ const owners=[...new Map(F.map(f=>[f.uid,f.owner])).entries()];
+ $("cols").innerHTML=owners.map(([u,n])=>`<div class="col"><h3 style="color:${hue(u)};margin:0 0 6px;font-size:15px">${esc(n)}</h3>${F.filter(f=>f.uid===u&&!f.seen).map(f=>`<div class="f">${safeUrl(f.poster)?`<img alt="" src="${esc(f.poster)}" loading="lazy">`:""}<span>${esc(f.t)}${f.g?` <small class="mu">· ${esc(f.g)}</small>`:""}</span>${f.uid===me.uid?`<button data-d="${f.id}" aria-label="Sil">×</button>`:""}</div>`).join("")||'<span class="mu">Boş</span>'}</div>`).join("");
+ const opt=v=>Array.from({length:11},(_,k)=>`<option value="${k/2}" ${v===k/2?"selected":""}>${k?"★ "+String(k/2).replace(".",","):"Puan ver"}</option>`).join("");
+ const W=F.filter(f=>f.seen).sort((a,b)=>(a.seenAt||0)-(b.seenAt||0)),all=[];
+ $("wl").innerHTML=W.length?W.map(f=>{const v=Object.values(f.ratings||{}).filter(Boolean);all.push(...v);const a=v.length?(v.reduce((x,y)=>x+y)/v.length).toFixed(2).replace(".",","):"–";
+  return `<div class="w">${safeUrl(f.poster)?`<img alt="" src="${esc(f.poster)}" loading="lazy">`:""}<div><b>${esc(f.t)}</b> <span class="mu">· ${esc(f.owner)} · ort. ${a} (${v.length} oy)</span> <button data-u="${f.id}" style="border:0;background:none">↺</button><div><select data-r="${f.id}">${opt((f.ratings||{})[me.uid]||0)}</select></div></div></div>`}).join(""):'<div class="mu">Henüz izlenen yok.</div>';
+ $("avg").textContent=all.length?`Genel ortalama: ${(all.reduce((a,b)=>a+b)/all.length).toFixed(2).replace(".",",")} / 5`:"";draw()}
+</script></main></body></html>
